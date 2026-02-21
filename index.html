@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude for Specs — Architectural Tutorial</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sand: #E8DCC8;
+    --sand-light: #F5EFE3;
+    --sand-dark: #C9B99A;
+    --ink: #1A1612;
+    --ink-soft: #3D3530;
+    --gold: #C9922A;
+    --gold-light: #E8B84B;
+    --terracotta: #C45C3A;
+    --teal: #2A6B6E;
+    --teal-light: #3D9096;
+    --white: #FDFAF5;
+    --glass: rgba(253,250,245,0.08);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--ink);
+    color: var(--white);
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* ── SLIDE CONTAINER ── */
+  #presentation {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(40px);
+    transition: opacity 0.6s ease, transform 0.6s ease;
+    overflow: hidden;
+  }
+
+  .slide.active {
+    opacity: 1;
+    pointer-events: all;
+    transform: translateY(0);
+  }
+
+  /* ── BACKGROUNDS ── */
+  .bg-dark { background: var(--ink); }
+  .bg-sand { background: var(--sand); color: var(--ink); }
+  .bg-teal { background: var(--teal); }
+  .bg-gold { background: var(--gold); color: var(--ink); }
+  .bg-terra { background: var(--terracotta); }
+
+  /* ── GRID PATTERN ── */
+  .grid-overlay {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(201,178,154,0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(201,178,154,0.06) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+  }
+
+  /* ── NAV ── */
+  #nav {
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    z-index: 100;
+    background: rgba(26,22,18,0.85);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(201,146,42,0.3);
+    border-radius: 50px;
+    padding: 0.6rem 1.2rem;
+  }
+
+  #nav button {
+    background: none;
+    border: none;
+    color: var(--sand);
+    cursor: pointer;
+    font-size: 1.2rem;
+    padding: 0.3rem 0.8rem;
+    border-radius: 30px;
+    transition: all 0.2s;
+    font-family: 'DM Mono', monospace;
+  }
+
+  #nav button:hover { background: var(--gold); color: var(--ink); }
+  #nav button:disabled { opacity: 0.3; cursor: default; }
+
+  #slide-counter {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--sand-dark);
+    min-width: 60px;
+    text-align: center;
+    letter-spacing: 0.1em;
+  }
+
+  /* ── PROGRESS BAR ── */
+  #progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--gold), var(--gold-light));
+    transition: width 0.4s ease;
+    z-index: 100;
+  }
+
+  /* ── SLIDE LABEL ── */
+  .slide-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    opacity: 0.5;
+    margin-bottom: 1rem;
+  }
+
+  /* ── TYPOGRAPHY ── */
+  .display {
+    font-family: 'Playfair Display', serif;
+    font-weight: 900;
+    line-height: 1.05;
+  }
+
+  .serif { font-family: 'Playfair Display', serif; }
+  .mono { font-family: 'DM Mono', monospace; }
+
+  /* ── SLIDE LAYOUTS ── */
+  .slide-inner {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 4rem 6rem;
+    position: relative;
+    z-index: 2;
+  }
+
+  .slide-inner.two-col {
+    flex-direction: row;
+    align-items: center;
+    gap: 5rem;
+  }
+
+  .col { flex: 1; }
+
+  /* ── HERO SLIDE ── */
+  #slide-0 .hero-title {
+    font-size: clamp(3rem, 7vw, 6rem);
+    color: var(--sand);
+    margin-bottom: 0.5rem;
+  }
+
+  #slide-0 .hero-sub {
+    font-size: clamp(1rem, 2.5vw, 1.6rem);
+    color: var(--gold);
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.05em;
+    margin-bottom: 2rem;
+  }
+
+  #slide-0 .hero-desc {
+    font-size: 1.1rem;
+    color: var(--sand-dark);
+    max-width: 560px;
+    line-height: 1.7;
+  }
+
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: rgba(201,146,42,0.15);
+    border: 1px solid rgba(201,146,42,0.4);
+    border-radius: 30px;
+    padding: 0.4rem 1rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    color: var(--gold-light);
+    margin-bottom: 2rem;
+  }
+
+  .hero-deco {
+    position: absolute;
+    right: 4rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 16rem;
+    opacity: 0.04;
+    font-family: 'Playfair Display', serif;
+    font-weight: 900;
+    pointer-events: none;
+    user-select: none;
+    line-height: 1;
+  }
+
+  /* ── FEATURE SLIDE ── */
+  .feature-number {
+    font-family: 'Playfair Display', serif;
+    font-size: 6rem;
+    font-weight: 900;
+    color: var(--gold);
+    opacity: 0.15;
+    line-height: 1;
+    margin-bottom: -1.5rem;
+  }
+
+  .feature-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(1.8rem, 4vw, 3rem);
+    font-weight: 700;
+    color: var(--sand);
+    margin-bottom: 1rem;
+  }
+
+  .feature-desc {
+    font-size: 1.05rem;
+    color: var(--sand-dark);
+    line-height: 1.75;
+    margin-bottom: 1.5rem;
+    max-width: 480px;
+  }
+
+  /* ── PROMPT BOX ── */
+  .prompt-box {
+    background: rgba(26,22,18,0.7);
+    border: 1px solid rgba(201,146,42,0.3);
+    border-left: 3px solid var(--gold);
+    border-radius: 8px;
+    padding: 1.2rem 1.5rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.82rem;
+    line-height: 1.7;
+    color: var(--sand);
+    position: relative;
+    overflow: hidden;
+    max-width: 540px;
+  }
+
+  .prompt-box .label {
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 0.6rem;
+    display: block;
+  }
+
+  .prompt-box .highlight {
+    color: var(--gold-light);
+    font-weight: 500;
+  }
+
+  /* ── TRY IT INTERACTIVE ── */
+  .try-it {
+    background: rgba(42, 107, 110, 0.15);
+    border: 1px solid rgba(61, 144, 150, 0.3);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-top: 1rem;
+  }
+
+  .try-it-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--teal-light);
+    margin-bottom: 0.8rem;
+  }
+
+  .try-it select, .try-it input {
+    background: rgba(26,22,18,0.6);
+    border: 1px solid rgba(61,144,150,0.3);
+    border-radius: 6px;
+    color: var(--sand);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+    padding: 0.5rem 0.8rem;
+    margin: 0.3rem 0.3rem 0.3rem 0;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .try-it select:hover, .try-it input:hover {
+    border-color: var(--teal-light);
+  }
+
+  .try-it select option { background: var(--ink); }
+
+  .generated-prompt {
+    margin-top: 0.8rem;
+    padding: 0.8rem 1rem;
+    background: rgba(26,22,18,0.5);
+    border-radius: 6px;
+    border-left: 2px solid var(--teal-light);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    color: var(--sand);
+    min-height: 2.5rem;
+    transition: all 0.3s;
+  }
+
+  .copy-btn {
+    margin-top: 0.5rem;
+    background: var(--teal);
+    border: none;
+    border-radius: 6px;
+    color: var(--white);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    padding: 0.4rem 1rem;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .copy-btn:hover { background: var(--teal-light); }
+  .copy-btn.copied { background: var(--gold); color: var(--ink); }
+
+  /* ── CARDS ── */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin-top: 1.5rem;
+  }
+
+  .card {
+    background: rgba(253,250,245,0.05);
+    border: 1px solid rgba(201,178,154,0.15);
+    border-radius: 10px;
+    padding: 1.2rem;
+    transition: all 0.25s;
+  }
+
+  .card:hover {
+    background: rgba(201,146,42,0.1);
+    border-color: rgba(201,146,42,0.4);
+    transform: translateY(-2px);
+  }
+
+  .card-icon { font-size: 1.5rem; margin-bottom: 0.5rem; }
+  .card-title { font-size: 0.85rem; font-weight: 600; color: var(--sand); margin-bottom: 0.3rem; }
+  .card-desc { font-size: 0.78rem; color: var(--sand-dark); line-height: 1.5; }
+
+  /* ── TABLE ── */
+  .info-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 1rem;
+    font-size: 0.88rem;
+  }
+
+  .info-table th {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--gold);
+    text-align: left;
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid rgba(201,146,42,0.3);
+  }
+
+  .info-table td {
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid rgba(201,178,154,0.1);
+    color: var(--sand-dark);
+    vertical-align: top;
+    line-height: 1.5;
+  }
+
+  .info-table tr:hover td { background: rgba(201,146,42,0.05); color: var(--sand); }
+
+  .tag {
+    display: inline-block;
+    background: rgba(201,146,42,0.15);
+    border: 1px solid rgba(201,146,42,0.3);
+    border-radius: 4px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    padding: 0.15rem 0.5rem;
+    color: var(--gold-light);
+    margin-right: 0.3rem;
+  }
+
+  /* ── FORMULA SLIDE ── */
+  .formula {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin: 2rem 0;
+  }
+
+  .formula-part {
+    background: rgba(201,146,42,0.12);
+    border: 1px solid rgba(201,146,42,0.35);
+    border-radius: 8px;
+    padding: 0.8rem 1.4rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.85rem;
+    color: var(--gold-light);
+    text-align: center;
+  }
+
+  .formula-op {
+    font-size: 1.5rem;
+    color: var(--gold);
+    opacity: 0.5;
+    font-family: 'Playfair Display', serif;
+  }
+
+  .formula-result {
+    background: var(--gold);
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  /* ── CLOSING SLIDE ── */
+  #slide-last .big-word {
+    font-family: 'Playfair Display', serif;
+    font-weight: 900;
+    font-size: clamp(3.5rem, 8vw, 7rem);
+    color: var(--ink);
+    line-height: 1;
+    margin-bottom: 1rem;
+  }
+
+  #slide-last .subtitle {
+    font-family: 'DM Mono', monospace;
+    font-size: 1rem;
+    color: var(--ink-soft);
+    letter-spacing: 0.05em;
+    margin-bottom: 2rem;
+  }
+
+  /* ── ANIMATED DOTS ── */
+  .dot-pattern {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, rgba(201,146,42,0.12) 1px, transparent 1px);
+    background-size: 32px 32px;
+    pointer-events: none;
+  }
+
+  /* ── ICON CHIP ── */
+  .icon-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: rgba(201,178,154,0.1);
+    border: 1px solid rgba(201,178,154,0.2);
+    border-radius: 20px;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.78rem;
+    color: var(--sand-dark);
+    margin-bottom: 1rem;
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* ── REGION BADGE ── */
+  .region-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 1rem 0;
+  }
+
+  .region-badge {
+    background: rgba(42,107,110,0.2);
+    border: 1px solid rgba(61,144,150,0.35);
+    border-radius: 20px;
+    padding: 0.3rem 1rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--teal-light);
+    letter-spacing: 0.05em;
+  }
+
+  /* ── STEP LIST ── */
+  .step-list { list-style: none; margin-top: 1rem; }
+  .step-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid rgba(201,178,154,0.1);
+    font-size: 0.95rem;
+    color: var(--sand-dark);
+    line-height: 1.5;
+  }
+  .step-list li .num {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--gold);
+    min-width: 20px;
+    margin-top: 3px;
+    opacity: 0.7;
+  }
+
+  /* ── SIDE ACCENT ── */
+  .side-accent {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 340px;
+    background: rgba(201,146,42,0.05);
+    border-left: 1px solid rgba(201,146,42,0.12);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 3rem 2.5rem;
+    gap: 1.2rem;
+  }
+
+  .standard-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.6rem 1rem;
+    background: rgba(253,250,245,0.04);
+    border: 1px solid rgba(201,178,154,0.15);
+    border-radius: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    color: var(--sand-dark);
+    transition: all 0.2s;
+    cursor: default;
+  }
+
+  .standard-pill:hover {
+    background: rgba(201,146,42,0.1);
+    border-color: rgba(201,146,42,0.35);
+    color: var(--sand);
+  }
+
+  .standard-pill .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--gold);
+    flex-shrink: 0;
+  }
+
+  /* ── KEYBOARD SHORTCUT ── */
+  kbd {
+    display: inline-block;
+    background: rgba(201,178,154,0.12);
+    border: 1px solid rgba(201,178,154,0.25);
+    border-radius: 4px;
+    padding: 0.1rem 0.4rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--sand);
+  }
+
+  /* ── ENTRANCE ANIM ── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .slide.active .anim-1 { animation: fadeUp 0.5s ease 0.1s both; }
+  .slide.active .anim-2 { animation: fadeUp 0.5s ease 0.2s both; }
+  .slide.active .anim-3 { animation: fadeUp 0.5s ease 0.35s both; }
+  .slide.active .anim-4 { animation: fadeUp 0.5s ease 0.5s both; }
+  .slide.active .anim-5 { animation: fadeUp 0.5s ease 0.65s both; }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 900px) {
+    .slide-inner { padding: 2rem 2.5rem; }
+    .slide-inner.two-col { flex-direction: column; gap: 2rem; }
+    .side-accent { display: none; }
+    .hero-deco { display: none; }
+  }
+
+  @media (max-width: 600px) {
+    .slide-inner { padding: 1.5rem; }
+    .feature-number { font-size: 3rem; }
+  }
+
+  /* tooltip */
+  [data-tip] { position: relative; cursor: help; }
+  [data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: 110%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--ink);
+    border: 1px solid var(--gold);
+    border-radius: 6px;
+    padding: 0.4rem 0.8rem;
+    font-size: 0.72rem;
+    font-family: 'DM Mono', monospace;
+    color: var(--sand);
+    white-space: nowrap;
+    z-index: 200;
+  }
+</style>
+</head>
+<body>
+
+<div id="progress"></div>
+
+<div id="presentation">
+
+  <!-- ══ SLIDE 0: HERO ══ -->
+  <div class="slide active bg-dark" id="slide-0">
+    <div class="grid-overlay"></div>
+    <div class="hero-deco">AI</div>
+    <div class="slide-inner">
+      <div class="hero-badge anim-1">
+        <span>●</span> Specifications Team · Qatar · 2025
+      </div>
+      <h1 class="display hero-title anim-2">Claude for<br>Specs Teams.</h1>
+      <p class="hero-sub anim-3">AI-Powered Specification Writing</p>
+      <p class="hero-desc anim-4">
+        A hands-on guide for architectural specification writers working across Qatar, Oman, Saudi Arabia, and the UAE — built for your workflow, your standards, your regions.
+      </p>
+      <div style="margin-top:2rem;" class="anim-5">
+        <div class="region-badges">
+          <span class="region-badge">🇶🇦 Qatar</span>
+          <span class="region-badge">🇴🇲 Oman</span>
+          <span class="region-badge">🇸🇦 Saudi Arabia</span>
+          <span class="region-badge">🇦🇪 UAE</span>
+        </div>
+        <div style="margin-top:2rem;display:flex;align-items:center;gap:0.8rem;">
+          <div style="width:36px;height:1px;background:rgba(201,146,42,0.4);"></div>
+          <p style="font-family:'DM Mono',monospace;font-size:0.72rem;letter-spacing:0.12em;color:var(--sand-dark);text-transform:uppercase;">Presentation by <span style="color:var(--gold);">AEB IT Team</span> · Neil Allan Eballar</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 1: WHY CLAUDE ══ -->
+  <div class="slide bg-dark" id="slide-1">
+    <div class="grid-overlay"></div>
+    <div class="slide-inner">
+      <p class="slide-label anim-1">Introduction</p>
+      <h2 class="display feature-title anim-2" style="font-size:clamp(2rem,4.5vw,3.5rem);color:var(--sand);">Why Claude<br>for Specifications?</h2>
+      <p class="feature-desc anim-3">
+        Writing specs is repetitive, detail-heavy, and deadline-driven. Claude doesn't replace your expertise — it <strong style="color:var(--gold);">amplifies</strong> it. Think of it as a tireless assistant who has read every spec template, standard, and technical document you've ever worked with.
+      </p>
+      <div class="card-grid anim-4" style="max-width:700px;">
+        <div class="card">
+          <div class="card-icon">⚡</div>
+          <div class="card-title">10x Faster Drafts</div>
+          <div class="card-desc">Go from blank page to working first draft in minutes, not hours.</div>
+        </div>
+        <div class="card">
+          <div class="card-icon">🎯</div>
+          <div class="card-title">Consistent Voice</div>
+          <div class="card-desc">Normalize tone across multiple writers and project stages.</div>
+        </div>
+        <div class="card">
+          <div class="card-icon">🌍</div>
+          <div class="card-title">Region-Aware</div>
+          <div class="card-desc">Adapts to local authority requirements across GCC countries.</div>
+        </div>
+        <div class="card">
+          <div class="card-icon">📋</div>
+          <div class="card-title">Standards Smart</div>
+          <div class="card-desc">Familiar with ASTM, BS, ISO, NFPA, CSI MasterFormat and more.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 2: FEATURE — UPLOAD & ANALYZE ══ -->
+  <div class="slide bg-dark" id="slide-2">
+    <div class="grid-overlay"></div>
+    <div class="slide-inner two-col">
+      <div class="col">
+        <p class="slide-label anim-1">Feature 01</p>
+        <div class="feature-number anim-1">01</div>
+        <h2 class="feature-title anim-2">📄 Upload &amp; Analyze Documents</h2>
+        <p class="feature-desc anim-3">
+          Paste or upload an existing spec section, a consultant's comment, or a client brief — Claude reads it and works with it directly. No more copy-paste fatigue.
+        </p>
+        <div class="prompt-box anim-4">
+          <span class="label">💬 Try This Prompt</span>
+          "Here is our <span class="highlight">Division 03 concrete spec</span>. Identify any gaps based on standard <span class="highlight">CSI MasterFormat</span> structure and flag sections that need consultant review."
+        </div>
+      </div>
+      <div class="col anim-5">
+        <div class="try-it">
+          <p class="try-it-label">⚙️ Build Your Prompt</p>
+          <div>
+            <select id="div-select" onchange="buildPrompt1()">
+              <option value="Division 03 concrete">Division 03 — Concrete</option>
+              <option value="Division 07 waterproofing">Division 07 — Waterproofing</option>
+              <option value="Division 08 openings">Division 08 — Openings</option>
+              <option value="Division 09 finishes">Division 09 — Finishes</option>
+              <option value="Division 21 fire suppression">Division 21 — Fire Suppression</option>
+              <option value="Division 22 plumbing">Division 22 — Plumbing</option>
+            </select>
+            <select id="task-select" onchange="buildPrompt1()">
+              <option value="identify gaps based on CSI MasterFormat">Identify Gaps</option>
+              <option value="flag contradictions and inconsistencies">Flag Contradictions</option>
+              <option value="check standard references are current">Check References</option>
+              <option value="add missing quality assurance clauses">Add QA Clauses</option>
+            </select>
+          </div>
+          <div class="generated-prompt" id="gen-prompt-1">
+            "Here is our Division 03 concrete spec. Identify gaps based on CSI MasterFormat and flag sections that need review."
+          </div>
+          <button class="copy-btn" onclick="copyPrompt('gen-prompt-1', this)">Copy Prompt</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 3: FEATURE — REGION AWARE ══ -->
+  <div class="slide bg-dark" id="slide-3">
+    <div class="grid-overlay"></div>
+    <div class="slide-inner two-col">
+      <div class="col">
+        <p class="slide-label anim-1">Feature 02</p>
+        <div class="feature-number anim-1">02</div>
+        <h2 class="feature-title anim-2">🌍 Region-Aware Writing</h2>
+        <p class="feature-desc anim-3">
+          Claude understands that specs for a project in Riyadh follow different local authority requirements than one in Muscat or Dubai. Tell it the region — it adjusts language, referenced standards, and authority requirements automatically.
+        </p>
+        <div class="region-badges anim-3">
+          <span class="region-badge">Qatar Civil Defence</span>
+          <span class="region-badge">Dubai Municipality</span>
+          <span class="region-badge">MOMRA Saudi</span>
+          <span class="region-badge">Oman MONE</span>
+        </div>
+        <div class="prompt-box anim-4">
+          <span class="label">💬 Try This Prompt</span>
+          "Rewrite this <span class="highlight">waterproofing spec section</span> to comply with <span class="highlight">Dubai Municipality</span> requirements and reference UAE fire safety standards."
+        </div>
+      </div>
+      <div class="col anim-5">
+        <div class="try-it">
+          <p class="try-it-label">⚙️ Generate Region Prompt</p>
+          <select id="region-select" onchange="buildPrompt2()">
+            <option value="Qatar (Qatar Civil Defence & Ashghal)">🇶🇦 Qatar</option>
+            <option value="Dubai, UAE (Dubai Municipality)">🇦🇪 Dubai, UAE</option>
+            <option value="Abu Dhabi, UAE (DOT & ADCD)">🇦🇪 Abu Dhabi, UAE</option>
+            <option value="Riyadh, Saudi Arabia (MOMRA)">🇸🇦 Riyadh, KSA</option>
+            <option value="Muscat, Oman (MONE)">🇴🇲 Muscat, Oman</option>
+          </select>
+          <select id="spec-type-select" onchange="buildPrompt2()">
+            <option value="waterproofing">Waterproofing</option>
+            <option value="fire protection">Fire Protection</option>
+            <option value="facade cladding">Facade Cladding</option>
+            <option value="structural concrete">Structural Concrete</option>
+            <option value="MEP coordination">MEP Coordination</option>
+          </select>
+          <div class="generated-prompt" id="gen-prompt-2">
+            "Rewrite this waterproofing spec to comply with Qatar (Qatar Civil Defence & Ashghal) local authority requirements. Reference applicable local and international standards."
+          </div>
+          <button class="copy-btn" onclick="copyPrompt('gen-prompt-2', this)">Copy Prompt</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 4: FEATURE — STANDARDS ══ -->
+  <div class="slide bg-dark" id="slide-4">
+    <div class="grid-overlay"></div>
+    <div class="slide-inner two-col">
+      <div class="col">
+        <p class="slide-label anim-1">Feature 03</p>
+        <div class="feature-number anim-1">03</div>
+        <h2 class="feature-title anim-2">📐 Standards &amp; Code Referencing</h2>
+        <p class="feature-desc anim-3">
+          Claude is familiar with all major international standards. Ask it to insert, check, or update standard references within your spec sections — saving hours of manual lookups.
+        </p>
+        <div class="prompt-box anim-4">
+          <span class="label">💬 Example Prompt</span>
+          "Add the appropriate <span class="highlight">ASTM references</span> for a structural steel spec section covering shop drawings and material certifications. Flag any outdated standards."
+        </div>
+      </div>
+      <div class="col anim-4">
+        <div class="side-accent" style="position:relative;width:100%;border:none;background:none;padding:0;">
+          <p style="font-family:'DM Mono',monospace;font-size:0.7rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--gold);margin-bottom:1rem;">Standards Claude Knows</p>
+          <div class="standard-pill"><span class="dot"></span> ASTM — American Society for Testing</div>
+          <div class="standard-pill"><span class="dot"></span> BS — British Standards</div>
+          <div class="standard-pill"><span class="dot"></span> ISO — International Standards</div>
+          <div class="standard-pill"><span class="dot"></span> NFPA — Fire Protection</div>
+          <div class="standard-pill"><span class="dot"></span> CSI MasterFormat</div>
+          <div class="standard-pill"><span class="dot"></span> IBC — International Building Code</div>
+          <div class="standard-pill"><span class="dot"></span> ASHRAE — MEP Standards</div>
+          <div class="standard-pill"><span class="dot"></span> ACI — Concrete Standards</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 5: TONE & CONSISTENCY ══ -->
+  <div class="slide bg-dark" id="slide-5">
+    <div class="grid-overlay"></div>
+    <div class="slide-inner two-col">
+      <div class="col">
+        <p class="slide-label anim-1">Feature 04</p>
+        <div class="feature-number anim-1">04</div>
+        <h2 class="feature-title anim-2">✍️ Tone &amp; Consistency Control</h2>
+        <p class="feature-desc anim-3">
+          Specs must sound like one voice — not five different writers. Claude can take sections written by different team members and normalize tone, language, and formatting to match your master style guide.
+        </p>
+        <div class="prompt-box anim-4">
+          <span class="label">💬 Example Prompt</span>
+          "Rewrite these three paragraphs so they match the <span class="highlight">formal, imperative tone</span> of our standard specification template. Ensure contractor obligations use 'shall' and material references use 'as specified'."
+        </div>
+        <div class="try-it anim-5" style="margin-top:1.2rem;">
+          <p class="try-it-label">⚙️ Tone Normalizer</p>
+          <select id="tone-select" onchange="buildPromptTone()">
+            <option value="formal, imperative (using 'shall')">Formal Imperative</option>
+            <option value="technical but accessible">Technical Accessible</option>
+            <option value="client-facing, simplified">Client-Facing</option>
+            <option value="contractor-ready, prescriptive">Contractor-Ready</option>
+          </select>
+          <div class="generated-prompt" id="gen-prompt-tone">
+            "Rewrite the following spec section to match a formal, imperative (using 'shall') tone. Normalize language and formatting to match our master template."
+          </div>
+          <button class="copy-btn" onclick="copyPrompt('gen-prompt-tone', this)">Copy Prompt</button>
+        </div>
+      </div>
+      <div class="col anim-4" style="display:flex;flex-direction:column;gap:1rem;">
+        <div style="padding:1.2rem;background:rgba(196,92,58,0.1);border:1px solid rgba(196,92,58,0.25);border-radius:10px;">
+          <p style="font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--terracotta);margin-bottom:0.6rem;">❌ Before</p>
+          <p style="font-size:0.82rem;color:var(--sand-dark);line-height:1.6;">"The contractor should make sure the concrete mix is done properly and that they test it enough times."</p>
+        </div>
+        <div style="padding:1.2rem;background:rgba(42,107,110,0.12);border:1px solid rgba(61,144,150,0.3);border-radius:10px;">
+          <p style="font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--teal-light);margin-bottom:0.6rem;">✅ After Claude</p>
+          <p style="font-size:0.82rem;color:var(--sand);line-height:1.6;">"The Contractor shall prepare concrete mix designs in accordance with ACI 301. Testing shall be conducted at the frequency specified in Section 03 30 00, Paragraph 3.4."</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 6: VERSION COMPARISON ══ -->
+  <div class="slide bg-dark" id="slide-6">
+    <div class="grid-overlay"></div>
+    <div class="slide-inner two-col">
+      <div class="col">
+        <p class="slide-label anim-1">Feature 05</p>
+        <div class="feature-number anim-1">05</div>
+        <h2 class="feature-title anim-2">🔄 Version Comparison &amp; Change Tracking</h2>
+        <p class="feature-desc anim-3">
+          Paste two versions of a spec section and ask Claude to identify what changed, what was removed, and flag anything that might create a contradiction or conflict between sections.
+        </p>
+        <div class="prompt-box anim-4">
+          <span class="label">💬 Example Prompt</span>
+          "Compare these two versions of the <span class="highlight">facade cladding spec</span>. List every difference. Flag any contradictions or conflicts between the new version and the referenced drawings."
+        </div>
+      </div>
+      <div class="col anim-4">
+        <div class="try-it">
+          <p class="try-it-label">⚙️ Compare Prompt Builder</p>
+          <select id="compare-section" onchange="buildPromptCompare()">
+            <option value="facade cladding spec">Facade Cladding</option>
+            <option value="roofing waterproofing spec">Roofing Waterproofing</option>
+            <option value="structural steel spec">Structural Steel</option>
+            <option value="fire stopping spec">Fire Stopping</option>
+            <option value="floor finishes spec">Floor Finishes</option>
+          </select>
+          <select id="compare-task" onchange="buildPromptCompare()">
+            <option value="list all differences and flag contradictions">Find Differences + Contradictions</option>
+            <option value="identify what was removed and assess impact">Identify Removals</option>
+            <option value="check if new version introduces compliance gaps">Check Compliance Gaps</option>
+          </select>
+          <div class="generated-prompt" id="gen-prompt-compare">
+            "Compare these two versions of the facade cladding spec. List all differences and flag contradictions. Highlight anything that could create on-site confusion."
+          </div>
+          <button class="copy-btn" onclick="copyPrompt('gen-prompt-compare', this)">Copy Prompt</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 7: GAP ANALYSIS ══ -->
+  <div class="slide bg-dark" id="slide-7">
+    <div class="grid-overlay"></div>
+    <div class="slide-inner two-col">
+      <div class="col">
+        <p class="slide-label anim-1">Feature 06</p>
+        <div class="feature-number anim-1">06</div>
+        <h2 class="feature-title anim-2">🧩 Gap Analysis</h2>
+        <p class="feature-desc anim-3">
+          Give Claude your current spec and the project scope or design intent — it will identify what's missing, what's vague, and what needs clarification before the document goes out to tender.
+        </p>
+        <div class="prompt-box anim-4">
+          <span class="label">💬 Example Prompt</span>
+          "Here is our <span class="highlight">MEP coordination spec</span>. Based on a high-rise mixed-use tower in Doha, what topics are missing or underspecified? List gaps in order of risk."
+        </div>
+      </div>
+      <div class="col anim-4">
+        <div class="try-it">
+          <p class="try-it-label">⚙️ Gap Analysis Generator</p>
+          <select id="gap-spec" onchange="buildPromptGap()">
+            <option value="MEP coordination">MEP Coordination</option>
+            <option value="structural concrete">Structural Concrete</option>
+            <option value="building envelope">Building Envelope</option>
+            <option value="interior fit-out">Interior Fit-Out</option>
+            <option value="landscaping">Landscaping</option>
+          </select>
+          <select id="gap-project" onchange="buildPromptGap()">
+            <option value="high-rise mixed-use tower in Doha, Qatar">High-Rise Mixed-Use — Doha</option>
+            <option value="luxury hotel in Dubai, UAE">Luxury Hotel — Dubai</option>
+            <option value="government office complex in Riyadh, KSA">Government Office — Riyadh</option>
+            <option value="residential compound in Muscat, Oman">Residential Compound — Muscat</option>
+          </select>
+          <div class="generated-prompt" id="gen-prompt-gap">
+            "Here is our MEP coordination spec. Based on a high-rise mixed-use tower in Doha, Qatar, what topics are missing or underspecified? List gaps in order of risk."
+          </div>
+          <button class="copy-btn" onclick="copyPrompt('gen-prompt-gap', this)">Copy Prompt</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 8: RAPID DRAFTS ══ -->
+  <div class="slide bg-dark" id="slide-8">
+    <div class="grid-overlay"></div>
+    <div class="slide-inner two-col">
+      <div class="col">
+        <p class="slide-label anim-1">Feature 07</p>
+        <div class="feature-number anim-1">07</div>
+        <h2 class="feature-title anim-2">⚡ Rapid First Drafts</h2>
+        <p class="feature-desc anim-3">
+          Starting from scratch is the hardest part. Give Claude the project type, location, and division — it produces a working first draft in CSI 3-part format: General, Products, Execution. No more blank page paralysis.
+        </p>
+        <div class="prompt-box anim-4">
+          <span class="label">💬 Example Prompt</span>
+          "Draft a <span class="highlight">Division 09 finishes spec</span> for a corporate office fit-out in Abu Dhabi. Use <span class="highlight">CSI 3-part format: General, Products, Execution</span>. Include gypsum board, carpet tiles, and raised access flooring."
+        </div>
+      </div>
+      <div class="col anim-4">
+        <div class="try-it">
+          <p class="try-it-label">⚙️ Draft Generator</p>
+          <select id="draft-div" onchange="buildPromptDraft()">
+            <option value="Division 09 finishes">Division 09 — Finishes</option>
+            <option value="Division 03 concrete">Division 03 — Concrete</option>
+            <option value="Division 07 waterproofing">Division 07 — Waterproofing</option>
+            <option value="Division 10 specialties">Division 10 — Specialties</option>
+            <option value="Division 22 plumbing">Division 22 — Plumbing</option>
+            <option value="Division 26 electrical">Division 26 — Electrical</option>
+          </select>
+          <select id="draft-proj" onchange="buildPromptDraft()">
+            <option value="corporate office fit-out in Abu Dhabi, UAE">Corporate Office — Abu Dhabi</option>
+            <option value="luxury hotel in Dubai, UAE">Luxury Hotel — Dubai</option>
+            <option value="hospital in Riyadh, Saudi Arabia">Hospital — Riyadh</option>
+            <option value="residential tower in Doha, Qatar">Residential Tower — Doha</option>
+          </select>
+          <div class="generated-prompt" id="gen-prompt-draft">
+            "Draft a Division 09 finishes spec for a corporate office fit-out in Abu Dhabi, UAE. Use CSI 3-part format: General, Products, Execution."
+          </div>
+          <button class="copy-btn" onclick="copyPrompt('gen-prompt-draft', this)">Copy Prompt</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 9: CLAUSE SIMPLIFY ══ -->
+  <div class="slide bg-dark" id="slide-9">
+    <div class="grid-overlay"></div>
+    <div class="slide-inner two-col">
+      <div class="col">
+        <p class="slide-label anim-1">Feature 08</p>
+        <div class="feature-number anim-1">08</div>
+        <h2 class="feature-title anim-2">💬 Clause Simplification &amp; Translation</h2>
+        <p class="feature-desc anim-3">
+          When a contractor or client questions a clause, Claude can instantly rewrite it in simpler language — or explain the intent in Arabic — without losing technical accuracy.
+        </p>
+        <div class="prompt-box anim-4">
+          <span class="label">💬 Example Prompt</span>
+          "Simplify this <span class="highlight">quality assurance clause</span> so a site engineer without a spec background can understand what is required of them. Then provide an Arabic summary of the key obligations."
+        </div>
+      </div>
+      <div class="col anim-4" style="display:flex;flex-direction:column;gap:1rem;">
+        <div style="padding:1.2rem;background:rgba(253,250,245,0.04);border:1px solid rgba(201,178,154,0.15);border-radius:10px;">
+          <p style="font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--sand-dark);margin-bottom:0.6rem;">📄 Original Clause</p>
+          <p style="font-size:0.78rem;color:var(--sand-dark);line-height:1.65;">"Pre-installation meetings shall be convened not less than ten (10) calendar days prior to commencement of substrate preparation activities, with attendance by the Contractor's superintendent and all relevant trade contractors whose work interfaces with the work of this Section."</p>
+        </div>
+        <div style="padding:1.2rem;background:rgba(42,107,110,0.12);border:1px solid rgba(61,144,150,0.3);border-radius:10px;">
+          <p style="font-family:'DM Mono',monospace;font-size:0.68rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--teal-light);margin-bottom:0.6rem;">✅ Simplified by Claude</p>
+          <p style="font-size:0.82rem;color:var(--sand);line-height:1.65;">"Before any surface preparation starts, hold a kick-off meeting at least 10 days early. Make sure the site manager and all related trade teams are present."</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 10: GOLDEN FORMULA ══ -->
+  <div class="slide bg-dark" id="slide-10">
+    <div class="grid-overlay"></div>
+    <div class="dot-pattern" style="opacity:0.5;"></div>
+    <div class="slide-inner" style="max-width:900px;margin:0 auto;">
+      <p class="slide-label anim-1">The Golden Rule</p>
+      <h2 class="display anim-2" style="font-size:clamp(2rem,4vw,3.2rem);color:var(--sand);margin-bottom:0.5rem;">The Specs Team<br>Prompt Formula</h2>
+      <p style="color:var(--sand-dark);font-size:1rem;margin-bottom:1.5rem;" class="anim-3">The more context you give Claude, the more accurate and useful your output.</p>
+      <div class="formula anim-4">
+        <div class="formula-part">Project Type<br><small style="opacity:0.6;">Hotel / Office / Hospital</small></div>
+        <div class="formula-op">+</div>
+        <div class="formula-part">Location &amp; LA<br><small style="opacity:0.6;">Doha / Ashghal / QCD</small></div>
+        <div class="formula-op">+</div>
+        <div class="formula-part">Format<br><small style="opacity:0.6;">CSI / NBS / Bespoke</small></div>
+        <div class="formula-op">+</div>
+        <div class="formula-part">Task<br><small style="opacity:0.6;">Draft / Review / Gap</small></div>
+        <div class="formula-op">=</div>
+        <div class="formula-part formula-result">🎯 Precise<br>Output</div>
+      </div>
+      <div class="prompt-box anim-5" style="max-width:100%;margin-top:1rem;">
+        <span class="label">💬 Full Formula Example</span>
+        "For a <span class="highlight">hospitality project in Oman (IHG brand)</span>, using <span class="highlight">CSI MasterFormat</span>, draft a <span class="highlight">Division 10 specialties spec</span> covering signage, toilet accessories, and fire protection specialties. Use formal imperative tone. Reference applicable Oman Authority for Partnership for Development standards."
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 11: WHAT TO ALWAYS TELL CLAUDE ══ -->
+  <div class="slide bg-dark" id="slide-11">
+    <div class="grid-overlay"></div>
+    <div class="slide-inner">
+      <p class="slide-label anim-1">Quick Reference</p>
+      <h2 class="display anim-2" style="font-size:clamp(2rem,4vw,3rem);color:var(--sand);margin-bottom:1.5rem;">What to Always<br>Tell Claude</h2>
+      <div class="anim-3" style="max-width:800px;">
+        <table class="info-table">
+          <thead>
+            <tr>
+              <th>Always Include</th>
+              <th>Why It Matters</th>
+              <th>Example</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="tag">Project Type</span></td>
+              <td>Shapes material choices and spec depth</td>
+              <td>Hotel, Hospital, Office, Residential</td>
+            </tr>
+            <tr>
+              <td><span class="tag">Country / LA</span></td>
+              <td>Determines which standards and codes apply</td>
+              <td>Qatar / Ashghal, UAE / Dubai Municipality</td>
+            </tr>
+            <tr>
+              <td><span class="tag">Format</span></td>
+              <td>Keeps output consistent with your workflow</td>
+              <td>CSI 3-Part, NBS, Bespoke template</td>
+            </tr>
+            <tr>
+              <td><span class="tag">Stage</span></td>
+              <td>Adjusts level of detail in the output</td>
+              <td>Concept, Tender, Construction Issue</td>
+            </tr>
+            <tr>
+              <td><span class="tag">Tone</span></td>
+              <td>Ensures contractor-appropriate language</td>
+              <td>"Use 'shall' for contractor obligations"</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 12: TIPS ══ -->
+  <div class="slide bg-dark" id="slide-12">
+    <div class="grid-overlay"></div>
+    <div class="slide-inner two-col">
+      <div class="col">
+        <p class="slide-label anim-1">Pro Tips</p>
+        <h2 class="display feature-title anim-2" style="color:var(--sand);">Power User<br>Tips &amp; Tricks</h2>
+        <p class="feature-desc anim-3">Get even more from Claude with these habits your team can build from day one.</p>
+      </div>
+      <div class="col anim-4">
+        <ul class="step-list">
+          <li><span class="num">01</span> <span>Ask Claude to <strong style="color:var(--sand);">give you 3 versions</strong> of a clause — pick the one that fits best, don't settle for one.</span></li>
+          <li><span class="num">02</span> <span>If the first answer isn't right, say <strong style="color:var(--sand);">"Too vague — add more technical detail"</strong> or "Too complex — simplify for contractor."</span></li>
+          <li><span class="num">03</span> <span>Paste your <strong style="color:var(--sand);">actual spec text</strong> into Claude — don't just describe it. Real material = better output.</span></li>
+          <li><span class="num">04</span> <span>Ask Claude to <strong style="color:var(--sand);">"List any assumptions"</strong> it made so you can review what it filled in.</span></li>
+          <li><span class="num">05</span> <span>Use Claude to <strong style="color:var(--sand);">cross-check against your drawings</strong> by pasting key drawing notes alongside the spec section.</span></li>
+          <li><span class="num">06</span> <span><strong style="color:var(--sand);">Always verify facts</strong> — Claude is accurate but not infallible. Check dates, standards editions, and local code numbers.</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SLIDE 13: CLOSING ══ -->
+  <div class="slide bg-sand" id="slide-last">
+    <div class="dot-pattern"></div>
+    <div class="slide-inner" style="align-items:flex-start;">
+      <p class="slide-label anim-1" style="color:var(--ink-soft);">You're Ready</p>
+      <h2 class="big-word anim-2">Start<br>Specifying<br>Smarter.</h2>
+      <p class="subtitle anim-3">Claude + Your Expertise = Better Specs, Faster.</p>
+      <div class="region-badges anim-4">
+        <span class="region-badge" style="background:rgba(26,22,18,0.08);border-color:rgba(26,22,18,0.2);color:var(--ink-soft);">🇶🇦 Qatar</span>
+        <span class="region-badge" style="background:rgba(26,22,18,0.08);border-color:rgba(26,22,18,0.2);color:var(--ink-soft);">🇴🇲 Oman</span>
+        <span class="region-badge" style="background:rgba(26,22,18,0.08);border-color:rgba(26,22,18,0.2);color:var(--ink-soft);">🇸🇦 Saudi Arabia</span>
+        <span class="region-badge" style="background:rgba(26,22,18,0.08);border-color:rgba(26,22,18,0.2);color:var(--ink-soft);">🇦🇪 UAE</span>
+      </div>
+      <div class="anim-5" style="margin-top:2rem;display:flex;gap:1rem;flex-wrap:wrap;">
+        <div style="padding:1rem 1.5rem;background:var(--ink);border-radius:10px;color:var(--sand);font-family:'DM Mono',monospace;font-size:0.8rem;">
+          <div style="color:var(--gold);margin-bottom:0.3rem;font-size:0.65rem;letter-spacing:0.1em;text-transform:uppercase;">Remember</div>
+          Context + Task + Format = Great Output
+        </div>
+        <div style="padding:1rem 1.5rem;background:var(--ink);border-radius:10px;color:var(--sand);font-family:'DM Mono',monospace;font-size:0.8rem;">
+          <div style="color:var(--gold);margin-bottom:0.3rem;font-size:0.65rem;letter-spacing:0.1em;text-transform:uppercase;">Always</div>
+          Verify standards, codes &amp; editions
+        </div>
+        <div style="padding:1rem 1.5rem;background:var(--ink);border-radius:10px;color:var(--sand);font-family:'DM Mono',monospace;font-size:0.8rem;">
+          <div style="color:var(--gold);margin-bottom:0.3rem;font-size:0.65rem;letter-spacing:0.1em;text-transform:uppercase;">Shortcut</div>
+          Use → / ← or swipe to navigate
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- NAV -->
+<div id="nav">
+  <button id="prev-btn" onclick="changeSlide(-1)" disabled>←</button>
+  <span id="slide-counter">01 / 13</span>
+  <button id="next-btn" onclick="changeSlide(1)">→</button>
+</div>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  let current = 0;
+  const total = slides.length;
+
+  function goTo(n) {
+    slides[current].classList.remove('active');
+    current = Math.max(0, Math.min(n, total - 1));
+    slides[current].classList.add('active');
+    document.getElementById('slide-counter').textContent =
+      String(current + 1).padStart(2,'0') + ' / ' + String(total).padStart(2,'0');
+    document.getElementById('prev-btn').disabled = current === 0;
+    document.getElementById('next-btn').disabled = current === total - 1;
+    document.getElementById('progress').style.width = ((current / (total - 1)) * 100) + '%';
+  }
+
+  function changeSlide(dir) { goTo(current + dir); }
+
+  // Keyboard
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') changeSlide(1);
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') changeSlide(-1);
+  });
+
+  // Touch / swipe
+  let touchX = null;
+  document.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; });
+  document.addEventListener('touchend', e => {
+    if (touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 50) changeSlide(dx < 0 ? 1 : -1);
+    touchX = null;
+  });
+
+  // ── PROMPT BUILDERS ──
+  function buildPrompt1() {
+    const div = document.getElementById('div-select').value;
+    const task = document.getElementById('task-select').value;
+    document.getElementById('gen-prompt-1').textContent =
+      `"Here is our ${div} spec. ${task.charAt(0).toUpperCase()+task.slice(1)} and flag sections that need review."`;
+  }
+
+  function buildPrompt2() {
+    const region = document.getElementById('region-select').value;
+    const spec = document.getElementById('spec-type-select').value;
+    document.getElementById('gen-prompt-2').textContent =
+      `"Rewrite this ${spec} spec to comply with ${region} local authority requirements. Reference applicable local and international standards."`;
+  }
+
+  function buildPromptTone() {
+    const tone = document.getElementById('tone-select').value;
+    document.getElementById('gen-prompt-tone').textContent =
+      `"Rewrite the following spec section to match a ${tone} tone. Normalize language and formatting to match our master template."`;
+  }
+
+  function buildPromptCompare() {
+    const sec = document.getElementById('compare-section').value;
+    const task = document.getElementById('compare-task').value;
+    document.getElementById('gen-prompt-compare').textContent =
+      `"Compare these two versions of the ${sec}. ${task.charAt(0).toUpperCase()+task.slice(1)}. Highlight anything that could create on-site confusion."`;
+  }
+
+  function buildPromptGap() {
+    const spec = document.getElementById('gap-spec').value;
+    const proj = document.getElementById('gap-project').value;
+    document.getElementById('gen-prompt-gap').textContent =
+      `"Here is our ${spec} spec. Based on a ${proj}, what topics are missing or underspecified? List gaps in order of risk."`;
+  }
+
+  function buildPromptDraft() {
+    const div = document.getElementById('draft-div').value;
+    const proj = document.getElementById('draft-proj').value;
+    document.getElementById('gen-prompt-draft').textContent =
+      `"Draft a ${div} spec for a ${proj}. Use CSI 3-part format: General, Products, Execution."`;
+  }
+
+  function copyPrompt(id, btn) {
+    const text = document.getElementById(id).textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      btn.textContent = '✓ Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.textContent = 'Copy Prompt';
+        btn.classList.remove('copied');
+      }, 2000);
+    });
+  }
+
+  // Init
+  goTo(0);
+</script>
+</body>
+</html>
